@@ -3,7 +3,7 @@ on: [workflow_dispatch]
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - name: deps
@@ -12,7 +12,7 @@ jobs:
           ls -l /dev/kvm || true
           sudo chmod 666 /dev/kvm || true
           sudo apt-get update -qq
-          sudo apt-get install -y -qq openjdk-17-jre-headless unzip curl
+          sudo apt-get install -y -qq openjdk-17-jre-headless unzip curl libpulse0 libnss3 libxcomposite1 libxcursor1 libxi6 libxtst6 libxrandr2 libgl1
       - name: sdk
         run: |
           cd $HOME
@@ -35,8 +35,13 @@ jobs:
         run: |
           export ANDROID_SDK_ROOT=$HOME/sdk
           export PATH=$ANDROID_SDK_ROOT/platform-tools:$ANDROID_SDK_ROOT/emulator:$PATH
+          $ANDROID_SDK_ROOT/emulator/emulator -version | head -3 || true
           nohup $ANDROID_SDK_ROOT/emulator/emulator -avd t -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -no-metrics -memory 2048 > emu.log 2>&1 &
-          adb wait-for-device
+          sleep 20
+          echo ---emu-log---
+          head -80 emu.log || true
+          timeout 60 adb wait-for-device || echo wait-timeout
+          adb devices
           for i in $(seq 1 120); do
             B=$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')
             if [ "$B" = "1" ]; then echo booted; break; fi
@@ -47,4 +52,4 @@ jobs:
           adb shell chmod 755 /data/local/tmp/exploit
           adb shell "cd /data/local/tmp && ./exploit" > exploit.out 2>&1 || true
           tail -100 exploit.out
-          tail -50 emu.log
+          head -60 emu.log
