@@ -763,6 +763,7 @@ static int cm_stage_one(const struct cm_profile *profile)
 			break;
 		created++;
 	}
+	fprintf(stderr, "[s1] created=%d\n", created);
 	if (created < profile->victims / 2)
 		goto done;
 	for (i = 0; i < created; i++)
@@ -771,6 +772,7 @@ static int cm_stage_one(const struct cm_profile *profile)
 				goto done;
 			cm_pause_us(200);
 		}
+	fprintf(stderr, "[s1] ready\n");
 	for (i = 0; i < created; i++)
 		atomic_store(&victims[i].released, 1);
 	cm_pause_us(100000);
@@ -781,6 +783,7 @@ static int cm_stage_one(const struct cm_profile *profile)
 			break;
 		made++;
 	}
+	fprintf(stderr, "[s1] made=%d\n", made);
 	if (made < 16)
 		goto done;
 	for (i = 0; i < made; i++) {
@@ -798,11 +801,14 @@ static int cm_stage_one(const struct cm_profile *profile)
 		munmap(pressure, pressure_bytes);
 		pressure = NULL;
 	}
+	fprintf(stderr, "[s1] groom\n");
 	(void)cm_groom_holes(created, profile->hole_multiplier);
+	fprintf(stderr, "[s1] groomed\n");
 	cm_pause_us((long)CM_HOLE_WAIT_MS * 1000L);
 	atomic_store(&g_shared.credential_phase, 1);
 	cm_pause_us(150000);
 	atomic_store(&g_shared.probe_gate, 1);
+	fprintf(stderr, "[s1] gate\n");
 	cm_pause_us(300000);
 
 	for (i = 0; i < made; i++) {
