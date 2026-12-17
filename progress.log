@@ -12,7 +12,7 @@
 [[/proc/sys/kernel/kptr_restrict]] 0
 
 [[/proc/self/attr/current]] kernel
-[[/proc/sys/kernel/random/boot_id]] ccbac0d1-984b-4055-82fd-afd31625bfa8
+[[/proc/sys/kernel/random/boot_id]] 0e5edb57-c600-4efa-a68e-781ebafde40a
 
 [init] drop to 10000
 [+] main uid=10000 euid=10000
