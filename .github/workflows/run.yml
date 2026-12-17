@@ -1,48 +1,50 @@
-name: uar-ci
+name: uar-emu
 on: [workflow_dispatch]
-permissions:
-  contents: write
 jobs:
   run:
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 45
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - name: deps
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq qemu-system-arm cpio build-essential
           uname -m
           ls -l /dev/kvm || true
-      - name: kernel
-        run: python3 fetch_kernel.py
+          sudo chmod 666 /dev/kvm || true
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq openjdk-17-jre-headless unzip curl
+      - name: sdk
+        run: |
+          cd $HOME
+          curl -sO https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+          mkdir -p sdk/cmdline-tools
+          unzip -q commandlinetools-linux-11076708_latest.zip -d sdk/cmdline-tools
+          mv sdk/cmdline-tools/cmdline-tools sdk/cmdline-tools/latest
+          export ANDROID_SDK_ROOT=$HOME/sdk
+          yes | $ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null || true
+          $ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager platform-tools emulator "system-images;android-35;default;x86_64"
+      - name: avd
+        run: |
+          export ANDROID_SDK_ROOT=$HOME/sdk
+          echo no | $ANDROID_SDK_ROOT/cmdline-tools/latest/bin/avdmanager create avd -n t -k "system-images;android-35;default;x86_64" --force
       - name: build
         run: |
           gcc -O2 -static -pthread -I. uar_composite_lpe.c -o exploit
-          gcc -O2 -static init.c -o init
-          ls -l exploit init
-      - name: initramfs
-        run: |
-          rm -rf rootfs; mkdir rootfs
-          cp init exploit rootfs/
-          (cd rootfs && find . | cpio -o -H newc 2>/dev/null | gzip -9) > initrd.cpio.gz
-          ls -l initrd.cpio.gz
+          ls -l exploit
       - name: boot
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if [ -e /dev/kvm ]; then ACCEL="-enable-kvm -cpu host"; else ACCEL="-cpu cortex-a55"; fi
-          timeout 1500 qemu-system-aarch64 -M virt $ACCEL -smp 4 -m 2048 -nographic -kernel kernel.Image -initrd initrd.cpio.gz -append "console=ttyAMA0 earlycon=pl011,0x09000000 loglevel=0 quiet" > qemu.log 2>&1 &
-          QP=$!
-          for i in $(seq 1 48); do
-            sleep 30
-            if ! kill -0 $QP 2>/dev/null; then break; fi
-            python3 progress.py
+          export ANDROID_SDK_ROOT=$HOME/sdk
+          export PATH=$ANDROID_SDK_ROOT/platform-tools:$ANDROID_SDK_ROOT/emulator:$PATH
+          nohup $ANDROID_SDK_ROOT/emulator/emulator -avd t -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -no-metrics -memory 2048 > emu.log 2>&1 &
+          adb wait-for-device
+          for i in $(seq 1 120); do
+            B=$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')
+            if [ "$B" = "1" ]; then echo booted; break; fi
+            sleep 5
           done
-          wait $QP || true
-          tail -300 qemu.log
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: qemu-log
-          path: qemu.log
+          adb shell getprop ro.build.version.release
+          adb push exploit /data/local/tmp/exploit
+          adb shell chmod 755 /data/local/tmp/exploit
+          adb shell "cd /data/local/tmp && ./exploit" > exploit.out 2>&1 || true
+          tail -100 exploit.out
+          tail -50 emu.log
