@@ -58,7 +58,7 @@ jobs:
           adb shell getprop ro.build.version.release
           adb push exploit /data/local/tmp/exploit
           adb shell chmod 755 /data/local/tmp/exploit
-          timeout 240 adb shell "cd /data/local/tmp && ./exploit" > exploit.out 2>&1 || true
+          timeout 900 adb shell "cd /data/local/tmp && ./exploit" > exploit.out 2>&1 || true
           echo ---exploit-out---
           tail -100 exploit.out
           echo ---dmesg---
