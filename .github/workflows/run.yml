@@ -26,6 +26,7 @@ jobs:
       - name: avd
         run: |
           export ANDROID_SDK_ROOT=$HOME/sdk
+          export ANDROID_HOME=$HOME/sdk
           export ANDROID_USER_HOME=$HOME/.android
           export ANDROID_AVD_HOME=$HOME/.android/avd
           mkdir -p $ANDROID_AVD_HOME
@@ -39,6 +40,7 @@ jobs:
       - name: boot
         run: |
           export ANDROID_SDK_ROOT=$HOME/sdk
+          export ANDROID_HOME=$HOME/sdk
           export ANDROID_AVD_HOME=$HOME/.android/avd
           export PATH=$ANDROID_SDK_ROOT/platform-tools:$ANDROID_SDK_ROOT/emulator:$PATH
           $ANDROID_SDK_ROOT/emulator/emulator -version | head -3 || true
