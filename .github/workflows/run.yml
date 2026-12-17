@@ -1,5 +1,7 @@
 name: uar-ci
 on: [workflow_dispatch]
+permissions:
+  contents: write
 jobs:
   run:
     runs-on: ubuntu-24.04-arm
@@ -26,9 +28,37 @@ jobs:
           (cd rootfs && find . | cpio -o -H newc 2>/dev/null | gzip -9) > initrd.cpio.gz
           ls -l initrd.cpio.gz
       - name: boot
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           if [ -e /dev/kvm ]; then ACCEL="-enable-kvm -cpu host"; else ACCEL="-cpu cortex-a55"; fi
-          timeout 1500 qemu-system-aarch64 -M virt $ACCEL -smp 4 -m 2048 -nographic -kernel kernel.Image -initrd initrd.cpio.gz -append "console=ttyAMA0 earlycon=pl011,0x09000000 loglevel=0 quiet" > qemu.log 2>&1 || true
+          timeout 1500 qemu-system-aarch64 -M virt $ACCEL -smp 4 -m 2048 -nographic -kernel kernel.Image -initrd initrd.cpio.gz -append "console=ttyAMA0 earlycon=pl011,0x09000000 loglevel=0 quiet" > qemu.log 2>&1 &
+          QP=$!
+          for i in $(seq 1 48); do
+            sleep 30
+            if ! kill -0 $QP 2>/dev/null; then break; fi
+            python3 - <<'PY'
+import base64, json, os, urllib.request
+try:
+    tok = os.environ["GH_TOKEN"]
+    api = "https://api.github.com/repos/ylh440104/UAR-CI/contents/progress.log"
+    hdr = {"Authorization": "token " + tok, "Accept": "application/vnd.github+json", "Content-Type": "application/json"}
+    data = open("qemu.log", "rb").read()[-3000:]
+    sha = None
+    try:
+        r = urllib.request.urlopen(urllib.request.Request(api, headers=hdr), timeout=30)
+        sha = json.load(r)["sha"]
+    except Exception:
+        pass
+    body = {"message": "progress", "content": base64.b64encode(data).decode()}
+    if sha:
+        body["sha"] = sha
+    urllib.request.urlopen(urllib.request.Request(api, data=json.dumps(body).encode(), method="PUT", headers=hdr), timeout=30)
+except Exception:
+    pass
+PY
+          done
+          wait $QP || true
           tail -300 qemu.log
       - uses: actions/upload-artifact@v4
         if: always()
