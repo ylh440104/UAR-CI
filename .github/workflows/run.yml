@@ -2,20 +2,22 @@ name: uar-ci
 on: [workflow_dispatch]
 jobs:
   run:
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - name: deps
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq qemu-system-arm gcc-aarch64-linux-gnu cpio
+          sudo apt-get install -y -qq qemu-system-arm cpio build-essential
+          uname -m
+          ls -l /dev/kvm || true
       - name: kernel
         run: python3 fetch_kernel.py
       - name: build
         run: |
-          aarch64-linux-gnu-gcc -O2 -static -pthread -I. uar_composite_lpe.c -o exploit
-          aarch64-linux-gnu-gcc -O2 -static init.c -o init
+          gcc -O2 -static -pthread -I. uar_composite_lpe.c -o exploit
+          gcc -O2 -static init.c -o init
           ls -l exploit init
       - name: initramfs
         run: |
@@ -25,7 +27,8 @@ jobs:
           ls -l initrd.cpio.gz
       - name: boot
         run: |
-          timeout 1500 qemu-system-aarch64 -M virt -cpu cortex-a55 -smp 4 -m 2048 -nographic -kernel kernel.Image -initrd initrd.cpio.gz -append "console=ttyAMA0 earlycon=pl011,0x09000000 loglevel=0 quiet" > qemu.log 2>&1 || true
+          if [ -e /dev/kvm ]; then ACCEL="-enable-kvm -cpu host"; else ACCEL="-cpu cortex-a55"; fi
+          timeout 1500 qemu-system-aarch64 -M virt $ACCEL -smp 4 -m 2048 -nographic -kernel kernel.Image -initrd initrd.cpio.gz -append "console=ttyAMA0 earlycon=pl011,0x09000000 loglevel=0 quiet" > qemu.log 2>&1 || true
           tail -300 qemu.log
       - uses: actions/upload-artifact@v4
         if: always()
