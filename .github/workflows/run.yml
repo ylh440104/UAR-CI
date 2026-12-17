@@ -1,0 +1,34 @@
+name: uar-ci
+on: [workflow_dispatch]
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: deps
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq qemu-system-arm gcc-aarch64-linux-gnu cpio
+      - name: kernel
+        run: python3 fetch_kernel.py
+      - name: build
+        run: |
+          aarch64-linux-gnu-gcc -O2 -static -pthread -I. uar_composite_lpe.c -o exploit
+          aarch64-linux-gnu-gcc -O2 -static init.c -o init
+          ls -l exploit init
+      - name: initramfs
+        run: |
+          rm -rf rootfs; mkdir rootfs
+          cp init exploit rootfs/
+          (cd rootfs && find . | cpio -o -H newc 2>/dev/null | gzip -9) > initrd.cpio.gz
+          ls -l initrd.cpio.gz
+      - name: boot
+        run: |
+          timeout 2400 qemu-system-aarch64 -M virt -cpu cortex-a55 -smp 4 -m 2048 -nographic -kernel kernel.Image -initrd initrd.cpio.gz -append "console=ttyAMA0 earlycon=pl011,0x09000000 loglevel=7" > qemu.log 2>&1 || true
+          tail -300 qemu.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: qemu-log
+          path: qemu.log
