@@ -26,7 +26,12 @@ jobs:
       - name: avd
         run: |
           export ANDROID_SDK_ROOT=$HOME/sdk
+          export ANDROID_USER_HOME=$HOME/.android
+          export ANDROID_AVD_HOME=$HOME/.android/avd
+          mkdir -p $ANDROID_AVD_HOME
           echo no | $ANDROID_SDK_ROOT/cmdline-tools/latest/bin/avdmanager create avd -n t -k "system-images;android-35;default;x86_64" --force
+          ls -la $ANDROID_AVD_HOME | head -30
+          cat $ANDROID_AVD_HOME/t.ini || true
       - name: build
         run: |
           gcc -O2 -static -pthread -I. uar_composite_lpe.c -o exploit
@@ -34,6 +39,7 @@ jobs:
       - name: boot
         run: |
           export ANDROID_SDK_ROOT=$HOME/sdk
+          export ANDROID_AVD_HOME=$HOME/.android/avd
           export PATH=$ANDROID_SDK_ROOT/platform-tools:$ANDROID_SDK_ROOT/emulator:$PATH
           $ANDROID_SDK_ROOT/emulator/emulator -version | head -3 || true
           nohup $ANDROID_SDK_ROOT/emulator/emulator -avd t -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -no-metrics -memory 2048 > emu.log 2>&1 &
